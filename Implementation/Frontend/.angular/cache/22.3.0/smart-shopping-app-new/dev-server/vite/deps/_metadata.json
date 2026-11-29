@@ -1,0 +1,80 @@
+{
+  "hash": "e075d049",
+  "configHash": "868ddfa0",
+  "lockfileHash": "9e333ae0",
+  "browserHash": "975a79ee",
+  "optimized": {
+    "@angular/common": {
+      "src": "../../../../../../../../../node_modules/@angular/common/fesm2022/common.mjs",
+      "file": "@angular_common.js",
+      "fileHash": "c39bcf26",
+      "needsInterop": false
+    },
+    "@angular/common/http": {
+      "src": "../../../../../../../../../node_modules/@angular/common/fesm2022/http.mjs",
+      "file": "@angular_common_http.js",
+      "fileHash": "3fa6a1e3",
+      "needsInterop": false
+    },
+    "@angular/common/locales/ko": {
+      "src": "../../../../../../../../../node_modules/@angular/common/locales/ko.js",
+      "file": "@angular_common_locales_ko.js",
+      "fileHash": "11b4b44e",
+      "needsInterop": false
+    },
+    "@angular/core": {
+      "src": "../../../../../../../../../node_modules/@angular/core/fesm2022/core.mjs",
+      "file": "@angular_core.js",
+      "fileHash": "baeeca61",
+      "needsInterop": false
+    },
+    "@angular/forms": {
+      "src": "../../../../../../../../../node_modules/@angular/forms/fesm2022/forms.mjs",
+      "file": "@angular_forms.js",
+      "fileHash": "e815c02f",
+      "needsInterop": false
+    },
+    "@angular/platform-browser": {
+      "src": "../../../../../../../../../node_modules/@angular/platform-browser/fesm2022/platform-browser.mjs",
+      "file": "@angular_platform-browser.js",
+      "fileHash": "2bdb14d4",
+      "needsInterop": false
+    },
+    "@angular/router": {
+      "src": "../../../../../../../../../node_modules/@angular/router/fesm2022/router.mjs",
+      "file": "@angular_router.js",
+      "fileHash": "05a7a865",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "_xhr-chunk-BKoBIM-Z": {
+      "file": "_xhr-chunk-BKoBIM-Z.js",
+      "isDynamicEntry": false
+    },
+    "common-DrCqWylb": {
+      "file": "common-DrCqWylb.js",
+      "isDynamicEntry": false
+    },
+    "core-g18NR7Dn": {
+      "file": "core-g18NR7Dn.js",
+      "isDynamicEntry": false
+    },
+    "createObject-B3te1KeN": {
+      "file": "createObject-B3te1KeN.js",
+      "isDynamicEntry": false
+    },
+    "from-C59vniQ2": {
+      "file": "from-C59vniQ2.js",
+      "isDynamicEntry": false
+    },
+    "http-bmAWa0Z5": {
+      "file": "http-bmAWa0Z5.js",
+      "isDynamicEntry": false
+    },
+    "platform-browser-mdpY-Kpt": {
+      "file": "platform-browser-mdpY-Kpt.js",
+      "isDynamicEntry": false
+    }
+  }
+}
