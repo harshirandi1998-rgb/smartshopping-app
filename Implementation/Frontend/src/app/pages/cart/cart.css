@@ -7,14 +7,15 @@
   color: #26352b;
 }
 
+/* Navigation */
 .navbar {
   height: 75px;
   padding: 0 7%;
-  background: white;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #eee;
+  background: white;
+  border-bottom: 1px solid #eeeeee;
 }
 
 .logo {
@@ -24,18 +25,25 @@
   text-decoration: none;
 }
 
-.navbar nav {
+.nav-links,
+.nav-actions {
   display: flex;
+  align-items: center;
   gap: 30px;
 }
 
-.navbar nav a {
-  color: #34443a;
+.nav-links a,
+.cart-link {
   text-decoration: none;
+  color: #34443a;
   font-weight: 600;
 }
 
-.account {
+.nav-links a:hover {
+  color: #239447;
+}
+
+.profile-link {
   background: #239447;
   color: white;
   padding: 12px 20px;

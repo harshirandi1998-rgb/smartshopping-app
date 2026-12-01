@@ -1,14 +1,19 @@
 
 <header class="navbar">
-  <a routerLink="/home" class="logo">🛒 Smart Shopping App</a>
+  <a routerLink="/" class="logo">
+    <span>🛒</span> Smart Shopping App
+  </a>
 
-  <nav>
-    <a routerLink="/home">Home</a>
+  <nav class="nav-links">
+    <a routerLink="/">Home</a>
     <a routerLink="/products">Products</a>
     <a routerLink="/orders">My Orders</a>
   </nav>
 
-  <a routerLink="/profile" class="account">My Account</a>
+  <div class="nav-actions">
+    <a routerLink="/cart" class="cart-link">🛒 Cart</a>
+    <a routerLink="/profile" class="profile-link">My Account</a>
+  </div>
 </header>
 
 <main class="cart-container">

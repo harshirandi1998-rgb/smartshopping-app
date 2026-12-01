@@ -1,11 +1,24 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 require('dotenv').config();
 const pool = require('./src/db');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Serve uploaded product images statically from /uploads
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+console.log('SERVER FILE LOADED: SMART SHOPPING BACKEND');
+
+app.get('/api/test', (req, res) => {
+    res.json({
+        message: 'Smart Shopping API is working',
+        registerRoute: 'Check POST /api/auth/register'
+    });
+});
 
 // Database connection test
 pool.getConnection()
@@ -177,8 +190,16 @@ app.get('/api/lists/:userId', async (req, res) => {
 });
 
 // Shopping list items
+
+// Get customer cart
 app.get('/api/cart/:userId', async (req, res) => {
   try {
+    const userId = Number(req.params.userId);
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+
     const [rows] = await pool.query(`
       SELECT
         sli.item_id AS cart_item_id,
@@ -191,79 +212,198 @@ app.get('/api/cart/:userId', async (req, res) => {
         p.unit_price AS price,
         p.weight_grams,
         p.stock_qty,
+        p.image_url,
         (sli.quantity * p.unit_price) AS line_total
       FROM shopping_list_items sli
       JOIN shopping_lists sl ON sli.list_id = sl.list_id
       JOIN products p ON sli.product_id = p.product_id
       WHERE sl.user_id = ?
       ORDER BY sli.item_id DESC
-    `, [req.params.userId]);
+    `, [userId]);
 
     res.json(rows);
+
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Get cart error:', err);
+    res.status(500).json({ message: 'Failed to load cart' });
   }
 });
 
-// Add item to shopping list
+// Add item to cart
 app.post('/api/cart', async (req, res) => {
   try {
-    const { user_id, list_id, product_id, quantity = 1 } = req.body;
+    const { user_id, product_id } = req.body;
+    const quantity = Number(req.body.quantity ?? 1);
 
-    let targetListId = list_id;
-    if (!targetListId) {
-      const [lists] = await pool.query(
-        'SELECT list_id FROM shopping_lists WHERE user_id = ? ORDER BY list_id ASC LIMIT 1',
-        [user_id]
-      );
-      if (!lists.length) {
-        const [newList] = await pool.query(
-          'INSERT INTO shopping_lists (user_id, title) VALUES (?, ?)',
-          [user_id, 'My Shopping List']
-        );
-        targetListId = newList.insertId;
-      } else {
-        targetListId = lists[0].list_id;
-      }
+    if (
+      !Number.isInteger(Number(user_id)) ||
+      Number(user_id) <= 0 ||
+      !Number.isInteger(Number(product_id)) ||
+      Number(product_id) <= 0 ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
+      return res.status(400).json({ message: 'Invalid cart information' });
     }
 
-    await pool.query(`
-      INSERT INTO shopping_list_items (list_id, product_id, quantity)
-      VALUES (?, ?, ?)
-      ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)
-    `, [targetListId, product_id, quantity]);
+    // Check product and available stock
+    const [products] = await pool.query(
+      'SELECT product_id, stock_qty FROM products WHERE product_id = ?',
+      [product_id]
+    );
 
-    res.status(201).json({ message: 'Added to shopping list', list_id: targetListId });
+    if (!products.length) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    const stockQty = Number(products[0].stock_qty);
+
+    if (stockQty < quantity) {
+      return res.status(400).json({ message: 'Insufficient stock' });
+    }
+
+    // Find customer's existing shopping list
+    const [lists] = await pool.query(
+      `SELECT list_id
+       FROM shopping_lists
+       WHERE user_id = ?
+       ORDER BY list_id ASC
+       LIMIT 1`,
+      [user_id]
+    );
+
+    let targetListId;
+
+    if (!lists.length) {
+      const [newList] = await pool.query(
+        'INSERT INTO shopping_lists (user_id, title) VALUES (?, ?)',
+        [user_id, 'My Shopping List']
+      );
+
+      targetListId = newList.insertId;
+    } else {
+      targetListId = lists[0].list_id;
+    }
+
+    // Check existing quantity
+    const [existing] = await pool.query(
+      `SELECT item_id, quantity
+       FROM shopping_list_items
+       WHERE list_id = ? AND product_id = ?`,
+      [targetListId, product_id]
+    );
+
+    if (existing.length) {
+      const newQuantity = Number(existing[0].quantity) + quantity;
+
+      if (newQuantity > stockQty) {
+        return res.status(400).json({
+          message: 'Requested quantity exceeds available stock'
+        });
+      }
+
+      await pool.query(
+        'UPDATE shopping_list_items SET quantity = ? WHERE item_id = ?',
+        [newQuantity, existing[0].item_id]
+      );
+
+    } else {
+      await pool.query(
+        `INSERT INTO shopping_list_items (list_id, product_id, quantity)
+         VALUES (?, ?, ?)`,
+        [targetListId, product_id, quantity]
+      );
+    }
+
+    res.status(201).json({
+      message: 'Product added to cart successfully',
+      list_id: targetListId
+    });
+
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Add cart error:', err);
+    res.status(500).json({ message: 'Failed to add product to cart' });
   }
 });
 
-// Update shopping list item quantity
+// Update cart item quantity
 app.put('/api/cart/:cartItemId', async (req, res) => {
   try {
-    const { quantity } = req.body;
-    if (quantity <= 0) {
-      await pool.query('DELETE FROM shopping_list_items WHERE item_id = ?', [req.params.cartItemId]);
-      return res.json({ message: 'Item removed' });
+    const cartItemId = Number(req.params.cartItemId);
+    const quantity = Number(req.body.quantity);
+    const userId = Number(req.body.user_id);
+
+    if (
+      !Number.isInteger(cartItemId) ||
+      cartItemId <= 0 ||
+      !Number.isInteger(userId) ||
+      userId <= 0 ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
+      return res.status(400).json({ message: 'Invalid quantity or user ID' });
     }
+
+    const [items] = await pool.query(`
+      SELECT sli.item_id, p.stock_qty
+      FROM shopping_list_items sli
+      JOIN shopping_lists sl ON sli.list_id = sl.list_id
+      JOIN products p ON sli.product_id = p.product_id
+      WHERE sli.item_id = ? AND sl.user_id = ?
+    `, [cartItemId, userId]);
+
+    if (!items.length) {
+      return res.status(404).json({ message: 'Cart item not found' });
+    }
+
+    if (quantity > Number(items[0].stock_qty)) {
+      return res.status(400).json({ message: 'Insufficient stock' });
+    }
+
     await pool.query(
       'UPDATE shopping_list_items SET quantity = ? WHERE item_id = ?',
-      [quantity, req.params.cartItemId]
+      [quantity, cartItemId]
     );
-    res.json({ message: 'Quantity updated' });
+
+    res.json({ message: 'Cart quantity updated successfully' });
+
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Update cart error:', err);
+    res.status(500).json({ message: 'Failed to update cart quantity' });
   }
 });
 
-// Remove item from shopping list
+// Remove cart item
 app.delete('/api/cart/:cartItemId', async (req, res) => {
   try {
-    await pool.query('DELETE FROM shopping_list_items WHERE item_id = ?', [req.params.cartItemId]);
-    res.json({ message: 'Removed from shopping list' });
+    const cartItemId = Number(req.params.cartItemId);
+    const userId = Number(req.query.user_id);
+
+    if (
+      !Number.isInteger(cartItemId) ||
+      cartItemId <= 0 ||
+      !Number.isInteger(userId) ||
+      userId <= 0
+    ) {
+      return res.status(400).json({ message: 'Invalid cart item or user ID' });
+    }
+
+    const [result] = await pool.query(`
+      DELETE sli
+      FROM shopping_list_items sli
+      JOIN shopping_lists sl ON sli.list_id = sl.list_id
+      WHERE sli.item_id = ? AND sl.user_id = ?
+    `, [cartItemId, userId]);
+
+    if (!result.affectedRows) {
+      return res.status(404).json({ message: 'Cart item not found' });
+    }
+
+    res.json({ message: 'Item removed from cart successfully' });
+
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Remove cart error:', err);
+    res.status(500).json({ message: 'Failed to remove cart item' });
   }
 });
 
@@ -341,31 +481,127 @@ app.post('/api/checkout', async (req, res) => {
 });
 
 // Profile get & update
+// Get user profile
 app.get('/api/profile/:userId', async (req, res) => {
   try {
     const [rows] = await pool.query(`
-      SELECT user_id, full_name, email, phone, budget_limit, created_at
-      FROM users WHERE user_id = ?
+      SELECT
+        user_id,
+        full_name,
+        email,
+        phone,
+        city,
+        address,
+        postal_code,
+        budget_limit,
+        created_at
+      FROM users
+      WHERE user_id = ?
     `, [req.params.userId]);
-    if (!rows.length) return res.status(404).json({ message: 'User not found' });
+
+    if (!rows.length) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
     res.json(rows[0]);
+
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// Update user profile
 app.put('/api/profile/:userId', async (req, res) => {
   try {
-    const { full_name, email, phone, budget_limit } = req.body;
+    const {
+      full_name,
+      email,
+      phone,
+      city,
+      address,
+      postal_code
+    } = req.body;
+
+    if (!full_name?.trim() || !email?.trim()) {
+      return res.status(400).json({
+        message: 'Full name and email are required'
+      });
+    }
+
     await pool.query(`
       UPDATE users
-      SET full_name = COALESCE(?, full_name),
-          email = COALESCE(?, email),
-          phone = COALESCE(?, phone),
-          budget_limit = COALESCE(?, budget_limit)
+      SET
+        full_name = ?,
+        email = ?,
+        phone = ?,
+        city = ?,
+        address = ?,
+        postal_code = ?
       WHERE user_id = ?
-    `, [full_name, email, phone, budget_limit, req.params.userId]);
-    res.json({ message: 'Profile updated' });
+    `, [
+      full_name.trim(),
+      email.trim().toLowerCase(),
+      phone || null,
+      city || null,
+      address || null,
+      postal_code || null,
+      req.params.userId
+    ]);
+
+    res.json({ message: 'Profile updated successfully' });
+
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({
+        message: 'This email address or phone number is already registered.'
+      });
+    }
+
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Change user password
+app.post('/api/profile/:userId/change-password', async (req, res) => {
+  try {
+    const { current_password, new_password } = req.body;
+
+    if (!current_password || !new_password) {
+      return res.status(400).json({
+        message: 'Both passwords are required'
+      });
+    }
+
+    if (new_password.length < 6) {
+      return res.status(400).json({
+        message: 'New password must contain at least 6 characters'
+      });
+    }
+
+    const [rows] = await pool.query(
+      'SELECT password_hash FROM users WHERE user_id = ?',
+      [req.params.userId]
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({
+        message: 'User not found'
+      });
+    }
+
+    if (rows[0].password_hash !== current_password) {
+      return res.status(400).json({
+        message: 'Current password is incorrect'
+      });
+    }
+
+    await pool.query(
+      'UPDATE users SET password_hash = ? WHERE user_id = ?',
+      [new_password, req.params.userId]
+    );
+
+    res.json({ message: 'Password changed successfully' });
+
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
