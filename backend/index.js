@@ -1,24 +1,16 @@
 const express = require("express");
-const cors = require("cors");
-
 const app = express();
-const PORT = 5000;
 
-app.use(cors());
+const productRoutes = require("./products");
+
 app.use(express.json());
 
-// Home page
+app.use("/api/products", productRoutes);
+
 app.get("/", (req, res) => {
-    res.send("Smart Shopping Backend is Running!");
+  res.send("SmartCart Backend is Running!");
 });
 
-// Test API
-app.get("/api/test", (req, res) => {
-    res.json({
-        message: "Smart Shopping API is working successfully!"
-    });
-});
-
-app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
+app.listen(3000, () => {
+  console.log("Server running on port 3000");
 });
